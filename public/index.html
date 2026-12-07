@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Setoran Harian Adit</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--bd:#e5e7eb;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2026;--tx:#eef0f3;--mu:#9aa3af;--ac:#2dd4bf;--bd:#2c333b;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.w{max-width:520px;margin:0 auto;padding:14px}
+button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px}
+.mu{color:var(--mu);font-size:14px}
+label.i{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--bd)}
+label.i:last-child{border:0}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ac)}
+input[type=number]{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.bar{height:12px;background:var(--bd);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;background:var(--ac)}.bar.over>div{background:var(--bad)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0}
+.big{font-size:28px;font-weight:700}.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="w"><div id="app" class="mu">Memuat…</div></div>
+<script>
+var PR=[['subuh','Sholat Subuh'],['dzuhur','Sholat Dzuhur'],['ashar','Sholat Ashar'],['maghrib','Sholat Maghrib'],['isya','Sholat Isya']];
+var APPS=[['tiktok','TikTok'],['ig','Instagram'],['yt','YouTube']];
+var S=null,off=0,err='';
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function fmt(s){var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' j '+(m%60)+' m':m+' m'}
+function api(body){return fetch('/api/state',{method:body?'POST':'GET',headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Error');return j})})}
+function apply(j){S=j;off=j.now-Date.now();err='';render()}
+function fail(e){err=e.message||'Gagal terhubung';render()}
+function load(){api().then(apply).catch(fail)}
+function act(b){api(b).then(apply).catch(fail)}
+function live(a){var s=S.sc[a]||0;if(S.running&&S.running.app===a)s+=Math.max(0,Math.floor((Date.now()+off-S.running.start)/1000));return s}
+function tot(){return APPS.reduce(function(x,p){return x+live(p[0])},0)}
+function chk(i,t){return '<label class="i"><input type="checkbox" '+(S.done[i]?'checked ':'')+'onchange="act({action:\'toggle\',id:\''+i+'\'})"> <span>'+t+'</span></label>'}
+function addMin(a){var v=parseInt(document.getElementById('m_'+a).value,10);if(v>0)act({action:'addmin',app:a,min:v})}
+function head(){var t=tot(),lim=S.settings.limit*60,l=lim-t;return {t:t,l:l,txt:l>=0?'Sisa '+fmt(l)+' dari '+fmt(lim):'Lewat batas '+fmt(-l)+'!',bar:'<div class="bar'+(l<0?' over':'')+'"><div style="width:'+Math.min(100,t/lim*100)+'%"></div></div>'}}
+function render(){
+  var a=document.getElementById('app');
+  if(!S){a.innerHTML=err?'<div class="c bad">'+esc(err)+'</div><button onclick="load()">Coba lagi</button>':'Memuat…';return}
+  var ids=PR.map(function(p){return p[0]}).concat(['kamar'],S.settings.ibu.map(function(_,i){return 'ibu'+i}));
+  var n=ids.filter(function(i){return S.done[i]}).length,h=head();
+  a.innerHTML=(err?'<div class="c bad">'+esc(err)+'</div>':'')+
+  '<div class="c"><h1>Halo Adit 👋</h1><div class="mu">'+n+'/'+ids.length+' tugas selesai hari ini</div></div>'+
+  '<div class="c"><h2>Sholat 5 waktu</h2>'+PR.map(function(p){return chk(p[0],p[1])}).join('')+'</div>'+
+  '<div class="c"><h2>Tugas rumah</h2>'+chk('kamar','Bersihin kamar')+S.settings.ibu.map(function(t,i){return chk('ibu'+i,'Bantu ibu: '+esc(t))}).join('')+'</div>'+
+  '<div class="c"><h2>Screen time</h2><div id="tot" class="big'+(h.l<0?' bad':'')+'">'+fmt(h.t)+'</div><div class="mu" id="left">'+h.txt+'</div><div id="bar">'+h.bar+'</div>'+
+  APPS.map(function(p){var k=p[0],r=S.running&&S.running.app===k;return '<div class="row"><div><b>'+p[1]+'</b><div class="mu" id="s_'+k+'">'+fmt(live(k))+'</div></div>'+(r?'<button class="p" onclick="act({action:\'stop\'})">Stop</button>':'<button onclick="act({action:\'start\',app:\''+k+'\'})">Mulai</button>')+'</div><div class="row"><input type="number" min="1" id="m_'+k+'" placeholder="tambah menit manual"><button onclick="addMin(\''+k+'\')">+ Menit</button></div>'}).join('')+
+  '<div class="mu" style="margin-top:8px">Tekan Mulai pas buka aplikasi, Stop pas selesai. Jujur ya!</div></div>';
+}
+setInterval(function(){if(S&&S.running){var h=head(),e;if(e=document.getElementById('tot')){e.textContent=fmt(h.t);e.className='big'+(h.l<0?' bad':'')}if(e=document.getElementById('left'))e.textContent=h.txt;if(e=document.getElementById('bar'))e.innerHTML=h.bar;if(e=document.getElementById('s_'+S.running.app))e.textContent=fmt(live(S.running.app))}},1000);
+load();
+</script>
+</body>
+</html>
