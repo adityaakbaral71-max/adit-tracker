@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Panel Ortu - Adit</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--bd:#e5e7eb;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2026;--tx:#eef0f3;--mu:#9aa3af;--ac:#2dd4bf;--bd:#2c333b;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.w{max-width:520px;margin:0 auto;padding:14px}
+button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);width:100%;margin-top:8px}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px}
+.mu{color:var(--mu);font-size:14px}
+input{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.bar{height:12px;background:var(--bd);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;background:var(--ac)}.bar.over>div{background:var(--bad)}
+.row{display:flex;justify-content:space-between;padding:5px 0}
+.big{font-size:28px;font-weight:700}.bad{color:var(--bad)}
+.tb{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="w"><div id="app"></div></div>
+<script>
+var PR=[['subuh','Sholat Subuh'],['dzuhur','Sholat Dzuhur'],['ashar','Sholat Ashar'],['maghrib','Sholat Maghrib'],['isya','Sholat Isya']];
+var APPS=[['tiktok','TikTok'],['ig','Instagram'],['yt','YouTube']];
+var pin='',D=null,msg='',timer=null;
+try{pin=sessionStorage.getItem('pin')||''}catch(e){}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function fmt(s){var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' j '+(m%60)+' m':m+' m'}
+function api(body){return fetch('/api/state?view=ortu',{method:body?'POST':'GET',headers:{'content-type':'application/json','x-pin':pin},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok){var e=new Error(j.error||'Error');e.code=r.status;throw e}return j})})}
+function load(){api().then(function(j){D=j;msg='';render()}).catch(function(e){if(e.code===401){D=null;try{sessionStorage.removeItem('pin')}catch(x){}}msg=e.message;render()})}
+function login(){pin=document.getElementById('pin').value;try{sessionStorage.setItem('pin',pin)}catch(e){}load()}
+function logout(){pin='';D=null;try{sessionStorage.removeItem('pin')}catch(e){}render()}
+function saveSet(){var np=document.getElementById('lim').value;var ibu=document.getElementById('ibu').value.split(',');api({action:'settings',limit:np,ibu:ibu}).then(function(j){D=j;msg='Tersimpan ✓';render()}).catch(function(e){msg=e.message;render()})}
+function sum(sc){return sc.tiktok+sc.ig+sc.yt}
+function bar(t,lim){return '<div class="bar'+(t>lim?' over':'')+'"><div style="width:'+Math.min(100,t/lim*100)+'%"></div></div>'}
+function render(){
+  var a=document.getElementById('app'),h='';
+  if(!D){a.innerHTML='<div class="c"><h1>Panel Ortu</h1><div class="mu" style="margin-bottom:8px">Masukkan PIN</div><input type="password" id="pin" inputmode="numeric" placeholder="PIN"><div class="bad">'+esc(msg)+'</div><button class="p" onclick="login()">Masuk</button></div>';return}
+  var t=D.hist[0],lim=D.settings.limit*60,ibu=D.settings.ibu;
+  function row(ok,x){return '<div class="row"><span>'+x+'</span><span>'+(ok?'✅':'⬜')+'</span></div>'}
+  h+='<div class="c"><h1>Laporan Adit</h1><div class="mu">'+D.date+' • '+t.count+'/'+t.total+' tugas selesai'+(D.running?' • <b>sedang main '+esc(D.running.app)+'</b>':'')+'</div></div>';
+  h+='<div class="c"><h2>Tugas hari ini</h2>'+PR.map(function(p){return row(t.done[p[0]],p[1])}).join('')+row(t.done.kamar,'Bersihin kamar')+ibu.map(function(x,i){return row(t.done['ibu'+i],'Bantu ibu: '+esc(x))}).join('')+'</div>';
+  h+='<div class="c"><h2>Screen time hari ini</h2><div class="big'+(sum(t.sc)>lim?' bad':'')+'">'+fmt(sum(t.sc))+'</div><div class="mu">Batas '+fmt(lim)+'</div>'+bar(sum(t.sc),lim)+APPS.map(function(p){return '<div class="row"><span>'+p[1]+'</span><b>'+fmt(t.sc[p[0]])+'</b></div>'}).join('')+'</div>';
+  h+='<div class="c"><h2>7 hari terakhir</h2><div class="tb"><table><tr><th>Tanggal</th><th>Tugas</th><th>TikTok</th><th>IG</th><th>YT</th><th>Total</th></tr>'+D.hist.map(function(d){var s=sum(d.sc);return '<tr><td>'+d.date.slice(5)+'</td><td>'+d.count+'/'+d.total+'</td><td>'+fmt(d.sc.tiktok)+'</td><td>'+fmt(d.sc.ig)+'</td><td>'+fmt(d.sc.yt)+'</td><td class="'+(s>lim?'bad':'')+'"><b>'+fmt(s)+'</b></td></tr>'}).join('')+'</table></div></div>';
+  h+='<div class="c"><h2>Pengaturan</h2><div class="mu">Batas screen time (menit/hari)</div><input type="number" id="lim" value="'+D.settings.limit+'"><div class="mu" style="margin-top:8px">Tugas bantu ibu (pisahkan koma)</div><input id="ibu" value="'+esc(ibu.join(', '))+'"><div class="mu" style="margin-top:6px">'+esc(msg)+'</div><button class="p" onclick="saveSet()">Simpan</button><button onclick="logout()">Keluar</button><div class="mu" style="margin-top:8px">PIN diganti lewat Environment Variable PARENT_PIN di Vercel.</div></div>';
+  a.innerHTML=h;
+}
+render();if(pin)load();
+setInterval(function(){if(D&&document.activeElement.tagName!=='INPUT')load()},15000);
+</script>
+</body>
+</html>
